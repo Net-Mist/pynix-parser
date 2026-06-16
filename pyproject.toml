@@ -11,3 +11,14 @@ classifiers = [
     "Programming Language :: Python :: Implementation :: PyPy",
 ]
 dynamic = ["version"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-bdd>=7",
+    "ruff>=0.15.17",
+]
+
+[tool.uv]
+cache-keys = [{ file = "Cargo.toml" }, { file = "src/**/*.rs" }]
+link-mode = "copy"
