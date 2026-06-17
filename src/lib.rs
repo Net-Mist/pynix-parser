@@ -19,6 +19,27 @@ fn range_to_tuple(r: TextRange) -> (u32, u32) {
     (r.start().into(), r.end().into())
 }
 
+/// Parse a `SyntaxKind` name (e.g. `"NODE_ATTR_SET"`), raising `ValueError`.
+fn parse_kind(kind: &str) -> PyResult<SyntaxKind> {
+    kind.parse::<SyntaxKind>()
+        .map_err(|_| PyValueError::new_err(format!("unknown SyntaxKind: {kind:?}")))
+}
+
+/// First `NODE_ATTRPATH_VALUE` in `nodes` whose attrpath text equals `attrpath`.
+fn entry_with_attrpath(
+    nodes: impl Iterator<Item = SyntaxNode>,
+    attrpath: &str,
+) -> Option<SyntaxNode> {
+    nodes
+        .filter(|n| n.kind() == SyntaxKind::NODE_ATTRPATH_VALUE)
+        .find(|entry| {
+            entry
+                .children()
+                .find(|c| c.kind() == SyntaxKind::NODE_ATTRPATH)
+                .is_some_and(|p| p.text().to_string() == attrpath)
+        })
+}
+
 #[pyclass(name = "SyntaxNode", module = "pynix_parser", frozen, unsendable)]
 #[derive(Clone)]
 struct PySyntaxNode {
@@ -108,15 +129,61 @@ impl PySyntaxNode {
     }
 
     fn find_by_kind(&self, kind: &str) -> PyResult<Vec<PySyntaxNode>> {
-        let target = kind.parse::<SyntaxKind>().map_err(|_| {
-            PyValueError::new_err(format!("unknown SyntaxKind: {kind:?}"))
-        })?;
+        let target = parse_kind(kind)?;
         Ok(self
             .inner
             .descendants()
             .filter(|n| n.kind() == target)
             .map(|inner| PySyntaxNode { inner })
             .collect())
+    }
+
+    /// Direct children matching `kind`.
+    fn find_children_by_kind(&self, kind: &str) -> PyResult<Vec<PySyntaxNode>> {
+        let target = parse_kind(kind)?;
+        Ok(self
+            .inner
+            .children()
+            .filter(|n| n.kind() == target)
+            .map(|inner| PySyntaxNode { inner })
+            .collect())
+    }
+
+    /// First direct child matching `kind`; raises `ValueError` if there is none.
+    fn find_first_child_by_kind(&self, kind: &str) -> PyResult<PySyntaxNode> {
+        let target = parse_kind(kind)?;
+        self.inner
+            .children()
+            .find(|n| n.kind() == target)
+            .map(|inner| PySyntaxNode { inner })
+            .ok_or_else(|| PyValueError::new_err(format!("no child of kind {kind:?}")))
+    }
+
+    /// Last direct child matching `kind`; raises `ValueError` if there is none.
+    fn find_last_child_by_kind(&self, kind: &str) -> PyResult<PySyntaxNode> {
+        let target = parse_kind(kind)?;
+        self.inner
+            .children()
+            .filter(|n| n.kind() == target)
+            .last()
+            .map(|inner| PySyntaxNode { inner })
+            .ok_or_else(|| PyValueError::new_err(format!("no child of kind {kind:?}")))
+    }
+
+    /// Direct-child `NODE_ATTRPATH_VALUE` entry whose attrpath equals `attrpath`;
+    /// raises `ValueError` if there is none.
+    fn find_child_by_attrpath(&self, attrpath: &str) -> PyResult<PySyntaxNode> {
+        entry_with_attrpath(self.inner.children(), attrpath)
+            .map(|inner| PySyntaxNode { inner })
+            .ok_or_else(|| PyValueError::new_err(format!("no attribute named {attrpath:?}")))
+    }
+
+    /// First descendant `NODE_ATTRPATH_VALUE` entry whose attrpath equals
+    /// `attrpath`; raises `ValueError` if there is none.
+    fn find_first_descendant_by_attrpath(&self, attrpath: &str) -> PyResult<PySyntaxNode> {
+        entry_with_attrpath(self.inner.descendants(), attrpath)
+            .map(|inner| PySyntaxNode { inner })
+            .ok_or_else(|| PyValueError::new_err(format!("no attribute named {attrpath:?}")))
     }
 
     fn __repr__(&self) -> String {

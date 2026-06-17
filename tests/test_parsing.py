@@ -104,21 +104,9 @@ def context() -> Context:
     return Context()
 
 
-def _entries(root: nix.SyntaxNode) -> list[nix.SyntaxNode]:
-    return root.find_by_kind("NODE_ATTRPATH_VALUE")
-
-
-def _entry_named(root: nix.SyntaxNode, name: str) -> nix.SyntaxNode:
-    for entry in _entries(root):
-        path = next(c for c in entry.children() if c.kind() == "NODE_ATTRPATH")
-        if path.text() == name:
-            return entry
-    raise AssertionError(f"no attribute named {name!r}")
-
-
 def _value_string_node(root: nix.SyntaxNode, name: str) -> nix.SyntaxNode:
-    entry = _entry_named(root, name)
-    return next(c for c in entry.children() if c.kind() == "NODE_STRING")
+    entry = root.find_first_descendant_by_attrpath(name)
+    return entry.find_first_child_by_kind("NODE_STRING")
 
 
 @given("the correct source")
@@ -164,11 +152,12 @@ def _replace_value(context: Context, name: str, replacement: str) -> None:
 
 @when("I append a second subset block to the attribute set")
 def _append_block(context: Context) -> None:
+    # The attr set sits inside `let ... in`, so find it among descendants.
     attr_set = context.root.find_by_kind("NODE_ATTR_SET")[0]
-    # Direct entries only, so the last one is the top-level `subset`, not the
-    # `version` nested inside it. Its node spans through the trailing ";".
-    entries = [c for c in attr_set.children() if c.kind() == "NODE_ATTRPATH_VALUE"]
-    _, end = entries[-1].text_range()
+    # The last *direct* entry is the top-level `subset`, not the `version`
+    # nested inside it. Its node spans through the trailing ";".
+    last_entry = attr_set.find_last_child_by_kind("NODE_ATTRPATH_VALUE")
+    _, end = last_entry.text_range()
     context.rewritten = nix.replace_range(context.src, end, end, SUBSET2_BLOCK)
 
 
@@ -207,16 +196,15 @@ def _count_nodes(context: Context, count: int, kind: str) -> None:
 @then(parsers.parse('the attribute set has {count:d} "{kind}" entries'))
 def _attr_entries(context: Context, count: int, kind: str) -> None:
     attr_set = context.root.find_by_kind("NODE_ATTR_SET")[0]
-    entries = [c for c in attr_set.children() if c.kind() == kind]
-    assert len(entries) == count
+    assert len(attr_set.find_children_by_kind(kind)) == count
 
 
 @then(parsers.parse('the attribute names in order are "{names}"'))
 def _attr_names(context: Context, names: str) -> None:
     expected = [s.strip() for s in names.split(",")]
     got: list[str] = []
-    for entry in _entries(context.root):
-        path = next(c for c in entry.children() if c.kind() == "NODE_ATTRPATH")
+    for entry in context.root.find_by_kind("NODE_ATTRPATH_VALUE"):
+        path = entry.find_first_child_by_kind("NODE_ATTRPATH")
         got.append(path.text())
     assert got == expected
 
@@ -236,6 +224,23 @@ def _find_by_kind_text(context: Context, kind: str, count: int, text: str) -> No
 def _find_by_kind_raises(context: Context, kind: str) -> None:
     with pytest.raises(ValueError):
         context.root.find_by_kind(kind)
+
+
+@then(parsers.parse('find_first_descendant_by_attrpath "{name}" returns a "{kind}" node'))
+def _fda_returns(context: Context, name: str, kind: str) -> None:
+    assert context.root.find_first_descendant_by_attrpath(name).kind() == kind
+
+
+@then(parsers.parse('find_child_by_attrpath "{name}" on the root raises ValueError'))
+def _fca_raises(context: Context, name: str) -> None:
+    with pytest.raises(ValueError):
+        context.root.find_child_by_attrpath(name)
+
+
+@then(parsers.parse('find_first_child_by_kind "{kind}" on the root raises ValueError'))
+def _ffc_raises(context: Context, kind: str) -> None:
+    with pytest.raises(ValueError):
+        context.root.find_first_child_by_kind(kind)
 
 
 @then(parsers.parse("the rewritten text contains '{needle}'"))

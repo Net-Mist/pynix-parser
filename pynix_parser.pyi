@@ -43,6 +43,38 @@ class SyntaxNode:
         :raises ValueError: if ``kind`` is not a known ``SyntaxKind`` name.
         """
         ...
+    def find_children_by_kind(self, kind: str) -> list["SyntaxNode"]:
+        """Direct children matching ``kind``.
+
+        :raises ValueError: if ``kind`` is not a known ``SyntaxKind`` name.
+        """
+        ...
+    def find_first_child_by_kind(self, kind: str) -> "SyntaxNode":
+        """First direct child matching ``kind``.
+
+        :raises ValueError: if ``kind`` is unknown or no such child exists.
+        """
+        ...
+    def find_last_child_by_kind(self, kind: str) -> "SyntaxNode":
+        """Last direct child matching ``kind``.
+
+        :raises ValueError: if ``kind`` is unknown or no such child exists.
+        """
+        ...
+    def find_child_by_attrpath(self, attrpath: str) -> "SyntaxNode":
+        """Direct-child ``NODE_ATTRPATH_VALUE`` entry whose attrpath equals
+        ``attrpath`` (e.g. ``"version"``).
+
+        :raises ValueError: if no such entry exists.
+        """
+        ...
+    def find_first_descendant_by_attrpath(self, attrpath: str) -> "SyntaxNode":
+        """First descendant ``NODE_ATTRPATH_VALUE`` entry whose attrpath equals
+        ``attrpath``.
+
+        :raises ValueError: if no such entry exists.
+        """
+        ...
     def __repr__(self) -> str: ...
     def __str__(self) -> str: ...
 

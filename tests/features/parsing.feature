@@ -37,6 +37,13 @@ Feature: Parsing Nix expressions
     Then the rewritten text equals the changed complex source
     And the rewritten text parses successfully
 
+  Scenario: Locating entries with the child and attrpath helpers
+    Given the complex source
+    When I parse it
+    Then find_first_descendant_by_attrpath "subset" returns a "NODE_ATTRPATH_VALUE" node
+    And find_child_by_attrpath "name" on the root raises ValueError
+    And find_first_child_by_kind "NODE_ATTR_SET" on the root raises ValueError
+
   Scenario: Rewriting a value via its text range
     Given the correct source
     When I parse it
